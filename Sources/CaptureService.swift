@@ -12,14 +12,26 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
     private let minInterval: TimeInterval = 3.0
     private var completion: ((Result<CaptureService, Error>) -> Void)?
 
+    /// 关键：必须由外部强引用持有，否则函数返回后对象就被回收，picker 也收不到回调
+    private static var retained: CaptureService?
+
     /// 识别出文字后回调（主线程外调用，调用方自己切主线程）
     var onFrame: ((String) -> Void)?
 
     static func requestAndStart(completion: @escaping (Result<CaptureService, Error>) -> Void) {
         let service = CaptureService()
         service.completion = completion
+        CaptureService.retained = service        // 强引用住
 
         let picker = SCContentSharingPicker.shared
+
+        // 先查这个系统选择器在当前设备/账号上到底能不能用
+        guard picker.isAvailable else {
+            CaptureService.retained = nil
+            completion(.failure(CaptureError.pickerUnavailable))
+            return
+        }
+
         picker.add(service)
 
         var cfg = SCContentSharingPickerConfiguration()
@@ -134,9 +146,14 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
 
 enum CaptureError: LocalizedError {
     case userCancelled
+    case pickerUnavailable
+
     var errorDescription: String? {
         switch self {
-        case .userCancelled: return "你取消了屏幕授权"
+        case .userCancelled:
+            return "你取消了屏幕授权"
+        case .pickerUnavailable:
+            return "系统不让这个账号用屏幕选择器（可能免费开发者账号不支持）"
         }
     }
 }
