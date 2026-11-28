@@ -19,6 +19,15 @@ final class AppModel: ObservableObject {
 
     func start() {
         statusText = "正在请求屏幕权限…"
+        log.removeAll(keepingCapacity: true)
+
+        // 把每一步的内部状态显示到界面，不用连电脑也能看
+        CaptureService.onStatus = { [weak self] s in
+            Task { @MainActor in
+                self?.append(s)
+            }
+        }
+
         CaptureService.requestAndStart { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }

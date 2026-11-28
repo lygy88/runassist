@@ -15,31 +15,43 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
     /// 关键：必须由外部强引用持有，否则函数返回后对象就被回收，picker 也收不到回调
     private static var retained: CaptureService?
 
+    /// 诊断信息回调（每一步都告诉界面发生了什么）
+    static var onStatus: ((String) -> Void)?
+
     /// 识别出文字后回调（主线程外调用，调用方自己切主线程）
     var onFrame: ((String) -> Void)?
 
+    private static func note(_ s: String) {
+        NSLog("[RunAssistant] %@", s)
+        onStatus?(s)
+    }
+
     static func requestAndStart(completion: @escaping (Result<CaptureService, Error>) -> Void) {
+        note("① 进入 requestAndStart")
         let service = CaptureService()
         service.completion = completion
-        CaptureService.retained = service        // 强引用住
+        CaptureService.retained = service
 
         let picker = SCContentSharingPicker.shared
+        note("② 拿到 picker，isAvailable = \(picker.isAvailable)")
 
-        // 先查这个系统选择器在当前设备/账号上到底能不能用
         guard picker.isAvailable else {
             CaptureService.retained = nil
+            note("③ ✗ picker 不可用，直接退出")
             completion(.failure(CaptureError.pickerUnavailable))
             return
         }
 
         picker.add(service)
+        note("③ observer 已注册")
 
         var cfg = SCContentSharingPickerConfiguration()
         cfg.showsMicrophoneControl = false
         picker.defaultConfiguration = cfg
+        note("④ 配置已设置，准备 present()")
 
-        // 弹出系统选择器：用户选"整个显示屏"，只需操作这一次
         picker.present()
+        note("⑤ present() 已调用（如果没弹窗，就是被系统拒绝了）")
     }
 
     // MARK: - SCContentSharingPickerObserver
