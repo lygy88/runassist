@@ -1,0 +1,139 @@
+import Foundation
+import ScreenCaptureKit
+import Vision
+import CoreImage
+import UIKit
+
+/// 负责：请求屏幕权限 → 开流 → 每 3 秒取一帧 → OCR 出文字
+final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObserver {
+
+    private var stream: SCStream?
+    private var lastProcessed = Date.distantPast
+    private let minInterval: TimeInterval = 3.0
+    private var completion: ((Result<CaptureService, Error>) -> Void)?
+
+    /// 识别出文字后回调（主线程外调用，调用方自己切主线程）
+    var onFrame: ((String) -> Void)?
+
+    static func requestAndStart(completion: @escaping (Result<CaptureService, Error>) -> Void) {
+        let service = CaptureService()
+        service.completion = completion
+
+        let picker = SCContentSharingPicker.shared
+        picker.add(service)
+
+        var cfg = SCContentSharingPickerConfiguration()
+        cfg.allowsChangingSelectedContent = false
+        cfg.showsMicrophoneControl = false
+        picker.defaultConfiguration = cfg
+
+        // 弹出系统选择器：用户选"整个显示屏"，只需操作这一次
+        picker.present()
+    }
+
+    // MARK: - SCContentSharingPickerObserver
+
+    func contentSharingPicker(_ picker: SCContentSharingPicker,
+                              didUpdateWith filter: SCContentFilter,
+                              for stream: SCStream?) {
+        Task { await startStream(with: filter) }
+    }
+
+    func contentSharingPicker(_ picker: SCContentSharingPicker,
+                              didCancelFor stream: SCStream?) {
+        completion?(.failure(CaptureError.userCancelled))
+        completion = nil
+    }
+
+    // MARK: - 开流
+
+    private func startStream(with filter: SCContentFilter) async {
+        do {
+            let cfg = SCStreamConfiguration()
+            // 低分辨率够 OCR 用，省电
+            cfg.width = 720
+            cfg.height = 1560
+            cfg.minimumFrameInterval = CMTime(value: 1, timescale: 2)  // 每秒最多 2 帧
+            cfg.queueDepth = 3
+            cfg.showsCursor = false
+
+            let s = SCStream(filter: filter, configuration: cfg, delegate: nil)
+            try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: .global(qos: .utility))
+            try await s.startCapture()
+            self.stream = s
+
+            await MainActor.run {
+                self.completion?(.success(self))
+                self.completion = nil
+            }
+            NSLog("[RunAssistant] 采集已启动")
+        } catch {
+            await MainActor.run {
+                self.completion?(.failure(error))
+                self.completion = nil
+            }
+            NSLog("[RunAssistant] 启动失败 \(error)")
+        }
+    }
+
+    func stop() {
+        Task {
+            try? await stream?.stopCapture()
+            stream = nil
+            SCContentSharingPicker.shared.remove(self)
+        }
+    }
+
+    // MARK: - SCStreamOutput
+
+    func stream(_ stream: SCStream,
+                didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
+                of type: SCStreamOutputType) {
+        guard type == .screen else { return }
+        // 限流：每 3 秒才处理一帧，省电省 CPU
+        let now = Date()
+        guard now.timeIntervalSince(lastProcessed) >= minInterval else { return }
+        lastProcessed = now
+
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        recognize(pixelBuffer)
+    }
+
+    // MARK: - OCR
+
+    private func recognize(_ pixelBuffer: CVPixelBuffer) {
+        let request = VNRecognizeTextRequest { [weak self] req, err in
+            guard let self else { return }
+            if let err = err {
+                NSLog("[RunAssistant] OCR 失败 \(err)")
+                return
+            }
+            let obs = (req.results as? [VNRecognizedTextObservation]) ?? []
+            // 按纵向位置排序，尽量保持视觉上的阅读顺序
+            let lines = obs
+                .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+                .compactMap { $0.topCandidates(1).first?.string }
+            let text = lines.joined(separator: "\n")
+            if !text.isEmpty { self.onFrame?(text) }
+        }
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = ["en-NZ", "en-US", "zh-Hans"]
+
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
+        do {
+            try handler.perform([request])
+        } catch {
+            NSLog("[RunAssistant] OCR 执行失败 \(error)")
+        }
+    }
+}
+
+enum CaptureError: LocalizedError {
+    case userCancelled
+    var errorDescription: String? {
+        switch self {
+        case .userCancelled: return "你取消了屏幕授权"
+        }
+    }
+}

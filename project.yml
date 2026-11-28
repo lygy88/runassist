@@ -1,0 +1,41 @@
+name: RunAssistant
+options:
+  bundleIdPrefix: nz.hermes
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+
+targets:
+  RunAssistant:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 跑单助手
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIBackgroundModes:
+          - screen-capture
+          - audio
+        NSScreenCaptureUsageDescription: 需要读取屏幕上的订单信息，用来判断这一单值不值得接。画面只在手机上处理，不上传。
+        NSMicrophoneUsageDescription: 保持后台运行时需要音频会话。
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nz.hermes.runassistant
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
