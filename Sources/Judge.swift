@@ -17,12 +17,38 @@ enum Judge {
     static let longKm = 10.0            // 超过 10 公里算长单
     static let longPerMinute = 0.50     // 长单要求一分钟 5 毛
 
+    /// 死区关键词：地址里出现这些，说明送到山里/海边/工业区尽头，回来必空跑
+    static let deadZoneWords: [String] = [
+        // 西边山区海边
+        "scenic drive", "piha", "karekare", "bethells", "muriwai", "huia",
+        "whatipu", "cornwallis", "titirangi", "swanson",
+        // 东南海边
+        "clevedon", "kawakawa bay", "orere", "hunua", "maraetai",
+        "beachlands", "whitford", "brookby",
+        // 北岸远端
+        "stillwater", "silverdale", "orewa", "whangaparaoa", "gulf harbour",
+        "army bay", "tindalls",
+        // 机场/工业区尽头
+        "mangere", "wiri",
+    ]
+
     static func evaluate(_ o: OrderInfo) -> Verdict {
         let perMin = o.pay / o.minutes
         let fuel = o.km * fuelPerKm
         let netHourly = (o.pay - fuel) / (o.minutes / 60.0)
+        let lower = o.raw.lowercased()
 
-        // 规则 1：一分钟不到 3 毛
+        // 规则 1：送到死区 → 不接（回来没单，油白烧）
+        if let hit = deadZoneWords.first(where: { lower.contains($0) }) {
+            return Verdict(
+                accept: false,
+                speech: "不接，送到 \(hit) 那边，回来没单。",
+                perMinute: perMin, netHourly: netHourly,
+                reason: "落点是死区（\(hit)）"
+            )
+        }
+
+        // 规则 2：一分钟不到 3 毛
         if perMin < minPerMinute {
             return Verdict(
                 accept: false,
