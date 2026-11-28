@@ -23,7 +23,6 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
         picker.add(service)
 
         var cfg = SCContentSharingPickerConfiguration()
-        cfg.allowsChangingSelectedContent = false
         cfg.showsMicrophoneControl = false
         picker.defaultConfiguration = cfg
 
@@ -42,6 +41,11 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
     func contentSharingPicker(_ picker: SCContentSharingPicker,
                               didCancelFor stream: SCStream?) {
         completion?(.failure(CaptureError.userCancelled))
+        completion = nil
+    }
+
+    func contentSharingPickerStartDidFailWithError(_ error: Error) {
+        completion?(.failure(error))
         completion = nil
     }
 
