@@ -57,9 +57,8 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
             // 低分辨率够 OCR 用，省电
             cfg.width = 720
             cfg.height = 1560
-            cfg.minimumFrameInterval = CMTime(value: 1, timescale: 2)  // 每秒最多 2 帧
-            cfg.queueDepth = 3
-            cfg.showsCursor = false
+            // 注意：minimumFrameInterval / queueDepth / showsCursor 是 macOS 专有，iOS 不能设
+            // 帧率改用下方"每 3 秒处理一帧"的软件限流
 
             let s = SCStream(filter: filter, configuration: cfg, delegate: nil)
             try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: .global(qos: .utility))
