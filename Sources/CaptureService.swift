@@ -43,7 +43,9 @@ final class CaptureService: NSObject, SCStreamOutput, SCContentSharingPickerObse
         }
 
         picker.add(service)
-        note("③ observer 已注册")
+        // 关键：只 add 还不够，必须显式激活，否则 present() 不会弹出窗口
+        picker.isActive = true
+        note("③ observer 已注册，isActive 已设为 true")
 
         var cfg = SCContentSharingPickerConfiguration()
         cfg.showsMicrophoneControl = false
