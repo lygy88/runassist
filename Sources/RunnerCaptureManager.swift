@@ -67,7 +67,7 @@ class RunnerCaptureManager: NSObject, ObservableObject {
     @Published var lastVerdict = ""
     @Published var frameCount = 0
 
-    nonisolated static var onFrame: ((String) -> Void)?
+    nonisolated(unsafe) static var onFrame: ((String) -> Void)?
 
     private let picker = SCContentSharingPicker.shared
     private var pickerDelegate: RunnerPickerDelegate?
