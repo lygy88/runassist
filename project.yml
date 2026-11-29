@@ -35,7 +35,7 @@ targets:
         NSMicrophoneUsageDescription: 保持后台运行时需要音频会话。
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: nz.hermes.runassistant
+        PRODUCT_BUNDLE_IDENTIFIER: nz.hermes.runner02
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
